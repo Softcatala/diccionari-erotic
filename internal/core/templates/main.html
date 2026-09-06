@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ if eq .PageType "home" }}{{ .PlainTextTitle }}{{ else }}{{ .PlainTextTitle }} - Diccionari eròtic i sexual{{ end }}</title>
+    <link rel="stylesheet" href="/css/main.min.css">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <meta name="theme-color" content="#2a0036">
+</head>
+<body>
+    <header>
+        <div class="container">
+            <div class="header-top">
+                <h1><a href="/">Diccionari eròtic i sexual</a></h1>
+                <button class="nav-toggle" aria-label="Menú" aria-expanded="false">☰</button>
+            </div>
+            <nav>
+                <a href="/proleg">Pròleg</a>
+                <a href="/tematic">Índex temàtic</a>
+                <a href="/">Cerca</a>
+                <a href="/abreviatures">Abreviatures</a>
+                <a href="/bibliografia">Bibliografia</a>
+                <a href="/credits">Crèdits</a>
+            </nav>
+        </div>
+    </header>
+    <main>
+        <div class="container">
+            {{ if eq .PageType "home" }}
+                {{ template "home.html" . }}
+            {{ else if eq .PageType "entry" }}
+                {{ template "entry.html" . }}
+            {{ else if eq .PageType "letter" }}
+                {{ template "letter.html" . }}
+            {{ else if eq .PageType "proleg" }}
+                {{ template "proleg.html" . }}
+            {{ else if eq .PageType "abreviatures" }}
+                {{ template "abreviatures.html" . }}
+            {{ else if eq .PageType "bibliografia" }}
+                {{ template "bibliografia.html" . }}
+            {{ else if eq .PageType "credits" }}
+                {{ template "credits.html" . }}
+            {{ else if eq .PageType "tematic" }}
+                {{ template "tematic.html" . }}
+            {{ else if eq .PageType "404" }}
+                {{ template "404.html" . }}
+            {{ end }}
+        </div>
+    </main>
+    <footer>
+        <div class="container">
+            <p><small>&copy; 2026 Joan Vinyoles, Ramon Piqué.</small></p>
+            <p>
+                <a href="https://www.softcatala.org"><img alt="Softcatalà" width="110" src="/img/logo-softcatala.svg"></a>
+            </p>
+        </div>
+    </footer>
+    <script>
+        document.querySelector(".nav-toggle").addEventListener("click", function () {
+            const expanded = this.getAttribute("aria-expanded") === "true";
+            this.setAttribute("aria-expanded", String(!expanded));
+            document.querySelector("header nav").classList.toggle("open");
+        });
+    </script>
+</body>
+</html>

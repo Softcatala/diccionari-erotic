@@ -1,0 +1,17 @@
+*.doc
+*.docx
+*.htm_
+~$*.html
+*.fld/
+*.local.json
+/build/
+/diccionari-erotic
+/tmp/
+node_modules
+
+# Generated build artifacts (produced by cmd/build-assets)
+/js/data/terms.json
+/public/css/*
+!/public/css/.gitkeep
+/public/js/*
+!/public/js/.gitkeep

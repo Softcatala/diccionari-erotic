@@ -1,0 +1,34 @@
+<section class="content">
+    <h2>Índex temàtic</h2>
+    <div class="tematic-search">
+        <div class="search-box">
+            <label for="search-tematic">Cerca</label>
+            <div class="search-form">
+                <input id="search-tematic" type="search" placeholder="Cerca un tema, mot o expressió..." autocomplete="off" autocapitalize="off">
+            </div>
+        </div>
+    </div>
+    <details class="tematic-index">
+        <summary></summary>
+        <nav>
+            {{ range .TematicRows }}
+                {{ if gt .Level 0 }}
+                    <a href="#e-{{ .ID }}" class="index-level-{{ .Level }}">{{ .Name }}</a>
+                {{ end }}
+            {{ end }}
+        </nav>
+    </details>
+    {{ range .TematicRows }}
+        {{ if eq .Level 1 }}
+            <h3 class="tematic-section" id="e-{{ .ID }}">{{ .Name }}</h3>
+        {{ else if eq .Level 2 }}
+            <h4 class="tematic-sub" id="e-{{ .ID }}">{{ .Name }}</h4>
+        {{ else if gt .Level 2 }}
+            <h5 class="tematic-group" id="e-{{ .ID }}">{{ .Name }}</h5>
+        {{ else }}
+            <p class="tematic-items">{{ range .Items }}<span id="e-{{ .ID }}">{{ if .Slug }}<a href="/lema/{{ .Slug }}">{{ .Name }}</a>{{ else }}{{ .Name }}{{ end }}</span>{{ end }}</p>
+        {{ end }}
+    {{ end }}
+</section>
+<a href="#" id="back-to-top" aria-label="Tornar a dalt"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="21" x2="12" y2="3"/><polyline points="5 10 12 3 19 10"/></svg></a>
+<script src="/js/search-tematic.min.js" async></script>

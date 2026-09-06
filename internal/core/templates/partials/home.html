@@ -1,0 +1,8 @@
+<section class="home">
+  {{ template "search.html" . }}
+<div class="letters">
+    {{ range .Letters }}
+      <a href="/lletra/{{ . }}">{{ . | upper }}</a>
+    {{ end }}
+  </div>
+</section>
