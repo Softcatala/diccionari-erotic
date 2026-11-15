@@ -11,11 +11,7 @@ import (
 // BasicPageHandler returns an HTTP handler function for rendering basic static pages.
 func BasicPageHandler(path, title string) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
-		pageData := core.CreateStaticPageData(path, title)
-		err := core.MainTemplate.Execute(w, pageData)
-		if err != nil {
-			log.Printf("Error executing template: %v", err)
-		}
+		renderPage(w, core.CreateStaticPageData(path, title))
 	}
 }
 
@@ -28,11 +24,7 @@ func IndexAndEntryHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		pageData := core.CreateHomePageData()
-		err := core.MainTemplate.Execute(w, pageData)
-		if err != nil {
-			log.Printf("Error executing template: %v", err)
-		}
+		renderPage(w, core.CreateHomePageData())
 		return
 	}
 
@@ -43,11 +35,7 @@ func IndexAndEntryHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	prevSlug, prevTitle, nextSlug, nextTitle := core.GetAdjacentEntries(slug)
-	pageData := core.CreateEntryPageData(slug, entryHTML, prevSlug, prevTitle, nextSlug, nextTitle)
-	err := core.MainTemplate.Execute(w, pageData)
-	if err != nil {
-		log.Printf("Error executing template: %v", err)
-	}
+	renderPage(w, core.CreateEntryPageData(slug, entryHTML, prevSlug, prevTitle, nextSlug, nextTitle))
 }
 
 // LetterHandler handles requests for browsing dictionary entries by first letter.
@@ -65,16 +53,16 @@ func LetterHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	prevLetter, nextLetter := core.GetNavigationLetters(letter)
-	pageData := core.CreateLetterPageData(letter, entries, prevLetter, nextLetter)
-	err := core.MainTemplate.Execute(w, pageData)
-	if err != nil {
-		log.Printf("Error executing template: %v", err)
-	}
+	renderPage(w, core.CreateLetterPageData(letter, entries, prevLetter, nextLetter))
 }
 
 // TematicHandler handles requests for the thematic index page.
 func TematicHandler(w http.ResponseWriter, _ *http.Request) {
-	pageData := core.CreateTematicPageData()
+	renderPage(w, core.CreateTematicPageData())
+}
+
+// renderPage executes the main template and logs any rendering error.
+func renderPage(w http.ResponseWriter, pageData core.PageData) {
 	err := core.MainTemplate.Execute(w, pageData)
 	if err != nil {
 		log.Printf("Error executing template: %v", err)
@@ -84,9 +72,5 @@ func TematicHandler(w http.ResponseWriter, _ *http.Request) {
 // serveNotFound renders a standard 404 Not Found error page.
 func serveNotFound(w http.ResponseWriter) {
 	w.WriteHeader(http.StatusNotFound)
-	pageData := core.Create404PageData()
-	err := core.MainTemplate.Execute(w, pageData)
-	if err != nil {
-		log.Printf("Error executing template: %v", err)
-	}
+	renderPage(w, core.Create404PageData())
 }

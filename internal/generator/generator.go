@@ -11,8 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
-	"sync"
-	"sync/atomic"
+	"time"
 
 	brotli "github.com/molecule-man/go-brrr"
 	"github.com/softcatala/diccionari-erotic/internal/core"
@@ -26,16 +25,18 @@ const (
 	outputDir = "build"
 )
 
-var brotliWriterPool sync.Pool
-
 // Options controls how the static site is generated.
 type Options struct {
 	Precompress bool
 	Minify      bool
 }
 
-// currentOptions holds the options for the in-progress generation run.
-var currentOptions Options
+type generator struct {
+	minifier *minify.M
+}
+
+// buildDate is shared by all generated pages so their asset URLs are invalidated together.
+var buildDate = time.Now().UTC().Format("20060102-150405")
 
 // GenerateStaticSite generates all static HTML files for the dictionary website.
 func GenerateStaticSite() error {
@@ -47,8 +48,20 @@ func GenerateStaticSite() error {
 
 // GenerateStaticSiteWithOptions generates all static HTML files for the
 // dictionary website using the provided options.
+// Calls must not overlap because they replace the same output directory.
 func GenerateStaticSiteWithOptions(options Options) error {
-	currentOptions = options
+	siteGenerator := generator{}
+	if options.Minify {
+		siteGenerator.minifier = minify.New()
+		htmlMinifier := &html.Minifier{
+			KeepDocumentTags: true,
+			KeepEndTags:      true,
+		}
+		siteGenerator.minifier.AddFunc("application/javascript", js.Minify)
+		siteGenerator.minifier.AddFunc("text/javascript", js.Minify)
+		siteGenerator.minifier.AddFunc("text/html", htmlMinifier.Minify)
+	}
+
 	log.Println("Starting static site generation...")
 	if !options.Minify {
 		log.Println("HTML minification disabled.")
@@ -65,37 +78,37 @@ func GenerateStaticSiteWithOptions(options Options) error {
 	}
 
 	log.Println("Generating home page...")
-	err = generateHomePage()
+	err = siteGenerator.writeHTMLFile("index.html", core.CreateHomePageData())
 	if err != nil {
 		return fmt.Errorf("failed to generate home page: %w", err)
 	}
 
-	log.Printf("Generating %d entry pages...\n", len(core.AllEntries))
-	err = generateEntryPages()
+	log.Printf("Generating %d entry pages...", len(core.AllEntries))
+	err = siteGenerator.generateEntryPages()
 	if err != nil {
 		return fmt.Errorf("failed to generate entry pages: %w", err)
 	}
 
-	log.Printf("Generating %d letter pages...\n", len(core.DictionaryLetters))
-	err = generateLetterPages()
+	log.Printf("Generating %d letter pages...", len(core.DictionaryLetters))
+	err = siteGenerator.generateLetterPages()
 	if err != nil {
 		return fmt.Errorf("failed to generate letter pages: %w", err)
 	}
 
 	log.Println("Generating thematic index page...")
-	err = generateTematicPage()
+	err = siteGenerator.writeHTMLFile("tematic.html", core.CreateTematicPageData())
 	if err != nil {
 		return fmt.Errorf("failed to generate thematic page: %w", err)
 	}
 
 	log.Println("Generating static pages...")
-	err = generateStaticPages()
+	err = siteGenerator.generateStaticPages()
 	if err != nil {
 		return fmt.Errorf("failed to generate static pages: %w", err)
 	}
 
 	log.Println("Generating 404 page...")
-	err = generate404Page()
+	err = siteGenerator.writeHTMLFile("404.html", core.Create404PageData())
 	if err != nil {
 		return fmt.Errorf("failed to generate 404 page: %w", err)
 	}
@@ -115,38 +128,35 @@ func GenerateStaticSiteWithOptions(options Options) error {
 			return fmt.Errorf("failed to compress files: %w", err)
 		}
 	} else {
-		log.Println("Skipping precompression.")
+		log.Println("Precompression disabled.")
 	}
 
 	log.Println("Static site generation completed successfully.")
-	log.Printf("Output directory: %s\n", outputDir)
+	log.Printf("Output directory: %s", outputDir)
 	return nil
 }
 
-// generateHomePage generates the homepage (index.html).
-func generateHomePage() error {
-	pageData := core.CreateHomePageData()
-	return writeHTMLFile("index.html", pageData)
-}
-
 // generateEntryPages generates all individual entry pages.
-func generateEntryPages() error {
+func (g *generator) generateEntryPages() error {
 	for _, entry := range core.AllEntries {
 		entryHTML := core.RenderEntry(entry)
 		prevSlug, prevTitle, nextSlug, nextTitle := core.GetAdjacentEntries(entry.Slug)
-		pageData := core.CreateEntryPageData(entry.Slug, entryHTML, prevSlug, prevTitle, nextSlug, nextTitle)
 		outputPath := filepath.Join("lema", entry.Slug+".html")
 
-		err := writeHTMLFile(outputPath, pageData)
+		err := g.writeHTMLFile(
+			outputPath,
+			core.CreateEntryPageData(entry.Slug, entryHTML, prevSlug, prevTitle, nextSlug, nextTitle),
+		)
 		if err != nil {
 			return fmt.Errorf("failed to generate entry %s: %w", entry.Slug, err)
 		}
 	}
+
 	return nil
 }
 
 // generateLetterPages generates all letter browsing pages.
-func generateLetterPages() error {
+func (g *generator) generateLetterPages() error {
 	for _, letter := range core.DictionaryLetters {
 		entries := core.GetEntriesByFirstLetter(letter)
 		if len(entries) == 0 {
@@ -154,30 +164,22 @@ func generateLetterPages() error {
 		}
 
 		prevLetter, nextLetter := core.GetNavigationLetters(letter)
-		pageData := core.CreateLetterPageData(letter, entries, prevLetter, nextLetter)
 
 		outputPath := filepath.Join("lletra", letter+".html")
-		err := writeHTMLFile(outputPath, pageData)
+		err := g.writeHTMLFile(outputPath, core.CreateLetterPageData(letter, entries, prevLetter, nextLetter))
 		if err != nil {
 			return fmt.Errorf("failed to generate letter page %s: %w", letter, err)
 		}
 	}
+
 	return nil
 }
 
-// generateTematicPage generates the thematic index page.
-func generateTematicPage() error {
-	pageData := core.CreateTematicPageData()
-	return writeHTMLFile("tematic.html", pageData)
-}
-
 // generateStaticPages generates static pages as flat files.
-func generateStaticPages() error {
+func (g *generator) generateStaticPages() error {
 	for _, page := range core.StaticPages {
-		pageData := core.CreateStaticPageData(page.Path, page.Title)
-
 		outputPath := page.Path + ".html"
-		err := writeHTMLFile(outputPath, pageData)
+		err := g.writeHTMLFile(outputPath, core.CreateStaticPageData(page.Path, page.Title))
 		if err != nil {
 			return fmt.Errorf("failed to generate page %s: %w", page.Path, err)
 		}
@@ -186,14 +188,9 @@ func generateStaticPages() error {
 	return nil
 }
 
-// generate404Page generates the 404 error page.
-func generate404Page() error {
-	pageData := core.Create404PageData()
-	return writeHTMLFile("404.html", pageData)
-}
-
 // writeHTMLFile writes a rendered HTML page to the output directory.
-func writeHTMLFile(relativePath string, data core.PageData) error {
+func (g *generator) writeHTMLFile(relativePath string, data core.PageData) error {
+	data.AssetVersion = buildDate
 	fullPath := filepath.Join(outputDir, relativePath)
 	err := os.MkdirAll(filepath.Dir(fullPath), 0o755)
 	if err != nil {
@@ -207,16 +204,8 @@ func writeHTMLFile(relativePath string, data core.PageData) error {
 	}
 
 	output := buf.Bytes()
-	if currentOptions.Minify {
-		m := minify.New()
-		htmlMinifier := &html.Minifier{
-			KeepDocumentTags: true,
-			KeepEndTags:      true,
-		}
-		m.AddFunc("application/javascript", js.Minify)
-		m.AddFunc("text/javascript", js.Minify)
-		m.AddFunc("text/html", htmlMinifier.Minify)
-		minifiedBytes, minifyErr := m.Bytes("text/html", output)
+	if g.minifier != nil {
+		minifiedBytes, minifyErr := g.minifier.Bytes("text/html", output)
 		if minifyErr != nil {
 			log.Printf("warning: could not minify %s: %v. Original content will be used.", relativePath, minifyErr)
 		} else {
@@ -239,28 +228,23 @@ func compressFiles() error {
 		return err
 	}
 
-	total := len(filesToCompress)
-	g := new(errgroup.Group)
-	g.SetLimit(runtime.NumCPU())
-	var processed atomic.Int64
+	var compressionGroup errgroup.Group
+	compressionGroup.SetLimit(runtime.GOMAXPROCS(0))
 
+	// Each task owns one input file and both of its compressed outputs.
 	for _, path := range filesToCompress {
-		g.Go(func() error {
-			err := compressFile(path)
-			if err != nil {
-				return err
-			}
-
-			n := int(processed.Add(1))
-			if n%100 == 0 || n == total {
-				log.Printf("  Compressed %d/%d files\n", n, total)
-			}
-
-			return nil
+		compressionGroup.Go(func() error {
+			return compressFile(path)
 		})
 	}
 
-	return g.Wait()
+	err = compressionGroup.Wait()
+	if err != nil {
+		return err
+	}
+
+	log.Printf("  Compressed %d files", len(filesToCompress))
+	return nil
 }
 
 // getFilesToCompress returns a list of files that should be compressed.
@@ -313,86 +297,32 @@ func shouldCompress(path string) bool {
 }
 
 // compressFileGzip creates a pre-compressed .gz version of the given file.
-func compressFileGzip(filePath string, content []byte) (err error) {
-	gzPath := filePath + ".gz"
-	file, err := os.Create(gzPath)
-	if err != nil {
-		return fmt.Errorf("failed to create file: %w", err)
-	}
-
-	defer func() {
-		cerr := file.Close()
-		if cerr != nil && err == nil {
-			err = fmt.Errorf("failed to close file: %w", cerr)
-		}
-	}()
-
-	gzWriter, err := gzip.NewWriterLevel(file, gzip.BestCompression)
+func compressFileGzip(filePath string, content []byte) error {
+	var buf bytes.Buffer
+	gzWriter, err := gzip.NewWriterLevel(&buf, gzip.BestCompression)
 	if err != nil {
 		return fmt.Errorf("failed to create writer: %w", err)
 	}
-	defer func() {
-		cerr := gzWriter.Close()
-		if cerr != nil && err == nil {
-			err = fmt.Errorf("failed to close gzip writer: %w", cerr)
-		}
-	}()
 
 	_, err = gzWriter.Write(content)
 	if err != nil {
 		return fmt.Errorf("failed to write content: %w", err)
 	}
 
-	return nil
+	err = gzWriter.Close()
+	if err != nil {
+		return fmt.Errorf("failed to close gzip writer: %w", err)
+	}
+
+	return os.WriteFile(filePath+".gz", buf.Bytes(), 0o644)
 }
 
 // compressFileBrotli creates a pre-compressed .br version of the given file.
-func compressFileBrotli(filePath string, content []byte) (err error) {
-	brPath := filePath + ".br"
-	file, err := os.Create(brPath)
+func compressFileBrotli(filePath string, content []byte) error {
+	compressed, err := brotli.Compress(content, brotli.BestCompression)
 	if err != nil {
-		return fmt.Errorf("failed to create file: %w", err)
+		return err
 	}
 
-	defer func() {
-		cerr := file.Close()
-		if cerr != nil && err == nil {
-			err = fmt.Errorf("failed to close file: %w", cerr)
-		}
-	}()
-
-	brWriter, err := acquireBrotliWriter(file)
-	if err != nil {
-		return fmt.Errorf("failed to create writer: %w", err)
-	}
-
-	defer func() {
-		cerr := brWriter.Close()
-		if cerr != nil && err == nil {
-			err = fmt.Errorf("failed to close writer: %w", cerr)
-		}
-		if err == nil {
-			brotliWriterPool.Put(brWriter)
-		}
-	}()
-
-	_, err = brWriter.Write(content)
-	if err != nil {
-		return fmt.Errorf("failed to write content: %w", err)
-	}
-
-	return nil
-}
-
-// acquireBrotliWriter creates a reusable Brotli writer.
-// Creating the NewWriter is very memory-expensive on level 11.
-func acquireBrotliWriter(dst *os.File) (*brotli.Writer, error) {
-	v := brotliWriterPool.Get()
-	if v != nil {
-		if w, ok := v.(*brotli.Writer); ok {
-			w.Reset(dst)
-			return w, nil
-		}
-	}
-	return brotli.NewWriter(dst, brotli.BestCompression)
+	return os.WriteFile(filePath+".br", compressed, 0o644)
 }

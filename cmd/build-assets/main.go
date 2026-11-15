@@ -83,7 +83,8 @@ func generateTermsJSON() error {
 	defer func() { _ = f.Close() }()
 
 	var rawData map[string]string
-	if err := json.NewDecoder(f).Decode(&rawData); err != nil {
+	err = json.NewDecoder(f).Decode(&rawData)
+	if err != nil {
 		return fmt.Errorf("failed to decode dictionary.json: %w", err)
 	}
 
