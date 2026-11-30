@@ -8,12 +8,12 @@ require (
 	// cmd/generate: Brotli compression
 	github.com/molecule-man/go-brrr v1.3.1
 	// cmd/generate: HTML minification
-	github.com/tdewolff/minify/v2 v2.24.25
+	github.com/tdewolff/minify/v2 v2.25.0
 	// cmd/generate: Parallel execution
 	golang.org/x/sync v0.25.0
 )
 
 require (
-	github.com/tdewolff/parse/v2 v2.8.20 // indirect
-	golang.org/x/sys v0.49.0 // indirect
+	github.com/tdewolff/parse/v2 v2.25.0 // indirect
+	golang.org/x/sys v0.50.0 // indirect
 )

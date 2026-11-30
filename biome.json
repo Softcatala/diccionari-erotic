@@ -52,7 +52,6 @@
         "noConstantBinaryExpressions": "error",
         "useErrorMessage": "error",
         "noEmptyBlockStatements": "error",
-        "noFunctionAssign": "error",
         "noUnassignedVariables": "error",
         "noVar": "error",
         "useAwait": "error",
@@ -72,7 +71,7 @@
   "assist": {
     "actions": {
       "source": {
-        "organizeImports": "on",
+        "useSortedPackageJson": "on",
         "useSortedProperties": "on"
       }
     }
